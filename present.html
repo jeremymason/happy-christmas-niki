@@ -131,6 +131,16 @@
       cursor: pointer;
       touch-action: manipulation;
     }
+
+    canvas {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      pointer-events: none !important;
+      z-index: 50 !important;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .art-wrap, .art-wrap img, .card { animation: none !important; transition: none; }
     }
@@ -180,34 +190,52 @@
     const artWrap = document.getElementById("artWrap");
     const presentImg = document.getElementById("presentImg");
     const btn = document.getElementById("openBtn");
-    const prefersReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    // Warm the browser cache once on load
     const preloadGif = new Image();
     preloadGif.src = ANIM_GIF_SRC;
 
     let opened = false;
     let revealTimer = null;
+    let gifToken = 0;
 
     function fireChristmasConfetti() {
-      if (prefersReduced || typeof confetti !== "function") return;
+      if (typeof confetti !== "function") return;
       const isSmall = innerWidth < 480;
       const colors = ["#dc2626", "#16a34a", "#facc15", "#ffffff"];
+      const base = {
+        useWorker: false,
+        disableForReducedMotion: false,
+        colors,
+        ticks: 220,
+        gravity: 0.9
+      };
 
       confetti({
-        particleCount: isSmall ? 55 : 90,
+        ...base,
+        particleCount: isSmall ? 45 : 80,
         angle: 75,
         spread: 65,
-        origin: { x: 0.35, y: 0.55 },
-        colors,
-        disableForReducedMotion: true
+        origin: { x: 0.35, y: 0.55 }
       });
       confetti({
-        particleCount: isSmall ? 55 : 90,
+        ...base,
+        particleCount: isSmall ? 45 : 80,
         angle: 105,
         spread: 65,
-        origin: { x: 0.65, y: 0.55 },
-        colors,
-        disableForReducedMotion: true
+        origin: { x: 0.65, y: 0.55 }
+      });
+    }
+
+    function swapToGif() {
+      const token = ++gifToken;
+      presentImg.onerror = () => {
+        if (token === gifToken) presentImg.src = STATIC_IMG_SRC;
+      };
+      presentImg.src = "";
+      requestAnimationFrame(() => {
+        if (token !== gifToken) return;
+        presentImg.src = ANIM_GIF_SRC;
       });
     }
 
@@ -220,9 +248,7 @@
         stage.classList.add("animating");
         presentImg.classList.toggle("has-margin", GIF_HAS_EXTRA_PADDING);
 
-        // Cache-bust so mobile browsers replay the GIF cleanly
-        presentImg.src = `${ANIM_GIF_SRC}?play=${Date.now()}`;
-
+        swapToGif();
         btn.textContent = "Close Box";
         artWrap.setAttribute("aria-label", "Close Christmas present");
         fireChristmasConfetti();
@@ -230,10 +256,12 @@
         revealTimer = setTimeout(() => {
           stage.classList.remove("animating");
           if (opened) stage.classList.add("open");
-        }, prefersReduced ? 0 : GIF_PLAY_MS);
+        }, GIF_PLAY_MS);
       } else {
+        gifToken++;
         stage.classList.remove("open", "animating");
         presentImg.classList.remove("has-margin");
+        presentImg.onerror = null;
         presentImg.src = STATIC_IMG_SRC;
         btn.textContent = "Unwrap Present";
         artWrap.setAttribute("aria-label", "Open Christmas present");
